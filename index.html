@@ -114,8 +114,7 @@ function openDish(id, fromLink) {
     <model-viewer src="${d.model}" alt="${d.name}"
       ar ar-modes="webxr scene-viewer quick-look" ar-scale="fixed" ar-placement="floor"
       camera-controls touch-action="pan-y" auto-rotate auto-rotate-delay="1500" rotation-per-second="18deg"
-      camera-orbit="25deg 62deg auto" min-camera-orbit="auto 5deg auto" max-camera-orbit="auto 88deg auto"
-      min-field-of-view="10deg" interaction-prompt="auto"
+     camera-orbit="25deg 62deg auto" min-camera-orbit="auto 0deg auto" max-camera-orbit="auto 180deg auto"
       shadow-intensity="1.1" shadow-softness="0.9" exposure="1.05" environment-image="neutral">
       <button slot="ar-button" class="ar-btn">Voir sur ma table (AR)</button>
       <div class="hint">Faites tourner avec le doigt · pincez pour zoomer</div>
