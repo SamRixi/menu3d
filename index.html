@@ -82,12 +82,11 @@ list.innerHTML = DISHES.map(d => `
     <div class="txt"><h2>${d.name}</h2><p>${d.desc || ""}</p>${d.price ? `<div class="price">${d.price}</div>` : ""}</div>
     <button class="view" data-id="${d.id}">Voir en 3D</button>
   </article>`).join("");
-/* ONE-TAP AR: each dish gets a hidden <model-viewer> that pre-loads the model in the background.
-   Tapping "Voir en 3D" opens the back camera straight away on phones that support AR.
-   Anything else (laptop, phone without AR, model not loaded yet, AR failed) opens the normal 3D viewer. */
+/* AR: each dish gets a hidden <model-viewer> that pre-loads the model in the background (the "launcher").
+   "Voir en 3D" opens the normal 3D viewer. On phones that support AR, the viewer shows a
+   "Voir sur ma table (AR)" button that starts the camera through the launcher. */
 const IN_APP = /Instagram|FBAN|FBAV|FB_IAB|Messenger|WhatsApp|Snapchat|TikTok|musical_ly|Line\/|MicroMessenger/i.test(navigator.userAgent);
 const AR_UI = '<div class="ar-ui">' +
-  '<div class="ar-msg ar-find"><span class="ar-phone">📱</span><br>Bougez lentement votre téléphone pour repérer la table…</div>' +
   '<div class="ar-msg ar-lost">Je ne vois pas bien la table. Éclairez la zone et visez une surface avec du relief.</div>' +
   '<div class="ar-msg ar-tips">Glissez le plat pour le déplacer · Tournez-le avec ↺ ↻ · Pincez pour zoomer</div>' +
   '<div class="ar-rot"><button class="ar-r" data-d="-45" aria-label="Tourner à gauche">↺</button><button class="ar-r" data-d="45" aria-label="Tourner à droite">↻</button></div></div>';
@@ -122,7 +121,6 @@ function makeLauncher(d) {
   mv.addEventListener("ar-status", e => {
     const st = e.detail && e.detail.status;
     if (st === "session-started") { clearInterval(mv._timer); mv._cur = 0; mv._to = 0; mv.orientation = "0deg 0deg 0deg"; }
-    if (st === "failed" && !viewer.classList.contains("open")) openDish(d.id);
   });
   document.body.appendChild(mv);
   launchers[d.id] = mv;
@@ -138,35 +136,29 @@ function preloadLaunchers() {
 }
 preloadLaunchers();
 
-list.addEventListener("click", e => {
-  const b = e.target.closest("button.view"); if (!b) return;
-  const id = b.dataset.id, mv = launchers[id];
-  openDish(id);                                   // the 3D viewer always opens first, so nobody is ever stuck
-  if (mv && mv.canActivateAR && mv.loaded) {      // on AR phones the camera opens on top of it
-    try { const p = mv.activateAR(); if (p && p.catch) p.catch(() => {}); } catch (err) {}
-  }
-});
+list.addEventListener("click", e => { const b = e.target.closest("button.view"); if (b) openDish(b.dataset.id); });
 $("#close").onclick = closeViewer;
 addEventListener("keydown", e => { if (e.key === "Escape") closeViewer(); });
 addEventListener("hashchange", fromHash);
 
-const AR_ATTRS = IN_APP ? "" : 'ar ar-modes="webxr scene-viewer quick-look" ar-scale="auto" ar-placement="floor"';
 function openDish(id, fromLink) {
   const d = DISHES.find(x => x.id === id); if (!d) return;
   $("#vtitle").textContent = d.name;
   stage.innerHTML = `
     <model-viewer src="${d.model}" alt="${d.name}"
-      ${AR_ATTRS}
       camera-controls touch-action="none" auto-rotate auto-rotate-delay="1500" rotation-per-second="18deg"
       camera-orbit="25deg 62deg auto" min-camera-orbit="auto 0deg auto" max-camera-orbit="auto 180deg auto"
       min-field-of-view="10deg" interaction-prompt="auto"
       shadow-intensity="1.1" shadow-softness="0.9" exposure="1.05" environment-image="neutral">
-      ${IN_APP ? "" : '<button slot="ar-button" class="ar-btn">Voir sur ma table (AR)</button>'}
       <div class="hint">${IN_APP ? "Pour voir le plat sur votre table (AR), ouvrez ce lien dans Safari ou Chrome." : "Faites tourner avec le doigt · pincez pour zoomer"}</div>
-    </model-viewer>`;
-  const mv = stage.querySelector("model-viewer");
-  mv.addEventListener("progress", e => { const w = e.detail.totalProgress*100; const bar = mv.querySelector(".bar-load div"); if (bar) bar.style.width = w + "%"; });
+    </model-viewer>
+    <button class="ar-btn" style="display:none">Voir sur ma table (AR)</button>`;
+  const mv = stage.querySelector("model-viewer"), arBtn = stage.querySelector(".ar-btn"), L = launchers[id];
   mv.addEventListener("error", () => { if (!stage.querySelector(".err")) stage.insertAdjacentHTML("beforeend", '<div class="err">Le modèle 3D n’a pas pu se charger. Vérifiez votre connexion puis réessayez.</div>'); });
+  // show the AR button only on phones that can really start AR, once the model is ready
+  const syncAR = () => { arBtn.style.display = (L && L.canActivateAR && L.loaded) ? "" : "none"; return arBtn.style.display === ""; };
+  if (!syncAR() && L) { let tries = 0; const iv = setInterval(() => { if (syncAR() || ++tries > 24 || !arBtn.isConnected) clearInterval(iv); }, 500); }
+  arBtn.addEventListener("click", () => { try { const p = L.activateAR(); if (p && p.catch) p.catch(() => {}); } catch (err) {} });
   viewer.classList.add("open");
   document.body.classList.add("noscroll");
   if (!fromLink) history.replaceState(null, "", "#" + id);
