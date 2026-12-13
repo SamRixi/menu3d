@@ -160,7 +160,6 @@ function openDish(id, fromLink) {
       shadow-intensity="1.1" shadow-softness="0.9" exposure="1.05" environment-image="neutral">
       ${IN_APP ? "" : '<button slot="ar-button" class="ar-btn">Voir sur ma table (AR)</button>'}
       <div class="hint">${IN_APP ? "Pour voir le plat sur votre table (AR), ouvrez ce lien dans Safari ou Chrome." : "Faites tourner avec le doigt · pincez pour zoomer"}</div>
-      <div class="bar-load" slot="progress-bar"><div></div></div>
     </model-viewer>`;
   const mv = stage.querySelector("model-viewer");
   mv.addEventListener("progress", e => { const w = e.detail.totalProgress*100; const bar = mv.querySelector(".bar-load div"); if (bar) bar.style.width = w + "%"; });
