@@ -30,6 +30,20 @@
   .bar-load{position:absolute;left:20%;right:20%;top:50%;height:4px;background:#ffffff22;border-radius:4px;overflow:hidden}
   .bar-load div{height:100%;width:0;background:var(--gold);transition:width .2s}
   .ar-launcher{position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);pointer-events:none}
+  .err{position:absolute;left:16px;right:16px;top:50%;transform:translateY(-50%);text-align:center;background:#000b;color:var(--ink);padding:14px;border-radius:12px;font-size:.95rem;z-index:2}
+  /* ---- on-screen help inside the AR camera view (Android / WebXR) ---- */
+  .ar-ui{position:fixed;inset:0;display:none;pointer-events:none;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff}
+  .ar-launcher[ar-status="session-started"] .ar-ui,.ar-launcher[ar-status="object-placed"] .ar-ui{display:block}
+  .ar-msg{display:none;position:absolute;left:16px;right:16px;top:calc(64px + env(safe-area-inset-top));text-align:center;background:#000b;padding:12px 14px;border-radius:14px;font-size:.95rem;line-height:1.35}
+  .ar-launcher[ar-status="session-started"] .ar-find{display:block}
+  .ar-launcher[ar-status="object-placed"] .ar-tips{display:block;animation:arfade .6s 8s forwards}
+  .ar-launcher[ar-tracking="not-tracking"] .ar-lost{display:block;top:calc(130px + env(safe-area-inset-top))}
+  .ar-phone{display:inline-block;font-size:1.6rem;animation:arsway 1.6s ease-in-out infinite}
+  .ar-rot{display:none;position:absolute;left:0;right:0;bottom:calc(30px + env(safe-area-inset-bottom));justify-content:center;gap:18px}
+  .ar-launcher[ar-status="object-placed"] .ar-rot{display:flex}
+  .ar-r{pointer-events:auto;width:58px;height:58px;border-radius:50%;border:0;background:#fff;color:#1a1209;font-size:1.7rem;box-shadow:0 4px 18px #0007}
+  @keyframes arfade{to{opacity:0;visibility:hidden}}
+  @keyframes arsway{0%,100%{transform:translateX(-10px) rotate(-8deg)}50%{transform:translateX(10px) rotate(8deg)}}
 </style>
 </head>
 <body>
@@ -68,21 +82,45 @@ list.innerHTML = DISHES.map(d => `
 /* ONE-TAP AR: each dish gets a hidden <model-viewer> that pre-loads the model in the background.
    Tapping "Voir en 3D" opens the back camera straight away on phones that support AR.
    Anything else (laptop, phone without AR, model not loaded yet, AR failed) opens the normal 3D viewer. */
+const IN_APP = /Instagram|FBAN|FBAV|FB_IAB|Messenger|WhatsApp|Snapchat|TikTok|musical_ly|Line\/|MicroMessenger/i.test(navigator.userAgent);
+const AR_UI = '<div class="ar-ui">' +
+  '<div class="ar-msg ar-find"><span class="ar-phone">📱</span><br>Bougez lentement votre téléphone pour repérer la table…</div>' +
+  '<div class="ar-msg ar-lost">Je ne vois pas bien la table. Éclairez la zone et visez une surface avec du relief.</div>' +
+  '<div class="ar-msg ar-tips">Glissez le plat pour le déplacer · Tournez-le avec ↺ ↻ · Pincez pour zoomer</div>' +
+  '<div class="ar-rot"><button class="ar-r" data-d="-45" aria-label="Tourner à gauche">↺</button><button class="ar-r" data-d="45" aria-label="Tourner à droite">↻</button></div></div>';
+function spin(mv, delta) {                          // smooth 45° turn of the dish around its vertical axis (works inside AR)
+  const from = mv._cur || 0, to = (mv._to = (mv._to || 0) + delta); let step = 0; const n = 14;
+  clearInterval(mv._timer);
+  mv._timer = setInterval(() => {
+    step++; const k = step / n, e = k < .5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2) / 2;
+    mv._cur = from + (to - from) * e; mv.orientation = "0deg 0deg " + mv._cur + "deg";
+    if (step >= n) clearInterval(mv._timer);
+  }, 18);
+}
 const launchers = {};
 function makeLauncher(d) {
-  if (!d || launchers[d.id]) return;
+  if (IN_APP || !d || launchers[d.id]) return;
   const mv = document.createElement("model-viewer");
   mv.className = "ar-launcher";
   mv.setAttribute("src", d.model);
   mv.setAttribute("alt", d.name);
   mv.setAttribute("ar", "");
   mv.setAttribute("ar-modes", "webxr scene-viewer quick-look");
-  mv.setAttribute("ar-scale", "fixed");
+  mv.setAttribute("ar-scale", "auto");
   mv.setAttribute("ar-placement", "floor");
   mv.setAttribute("loading", "eager");
   mv.setAttribute("aria-hidden", "true");
   mv.setAttribute("tabindex", "-1");
-  mv.addEventListener("ar-status", e => { if (e.detail && e.detail.status === "failed") openDish(d.id); });
+  mv.innerHTML = AR_UI;
+  mv.querySelectorAll(".ar-r").forEach(b => {
+    b.addEventListener("beforexrselect", e => e.preventDefault());   // a tap on the button must not also move/rotate the dish
+    b.addEventListener("click", () => spin(mv, +b.dataset.d));
+  });
+  mv.addEventListener("ar-status", e => {
+    const st = e.detail && e.detail.status;
+    if (st === "session-started") { clearInterval(mv._timer); mv._cur = 0; mv._to = 0; mv.orientation = "0deg 0deg 0deg"; }
+    if (st === "failed" && !viewer.classList.contains("open")) openDish(d.id);
+  });
   document.body.appendChild(mv);
   launchers[d.id] = mv;
 }
@@ -100,28 +138,33 @@ preloadLaunchers();
 list.addEventListener("click", e => {
   const b = e.target.closest("button.view"); if (!b) return;
   const id = b.dataset.id, mv = launchers[id];
-  if (mv && mv.canActivateAR && mv.loaded) mv.activateAR().catch(() => openDish(id));
-  else openDish(id);
+  openDish(id);                                   // the 3D viewer always opens first, so nobody is ever stuck
+  if (mv && mv.canActivateAR && mv.loaded) {      // on AR phones the camera opens on top of it
+    try { const p = mv.activateAR(); if (p && p.catch) p.catch(() => {}); } catch (err) {}
+  }
 });
 $("#close").onclick = closeViewer;
 addEventListener("keydown", e => { if (e.key === "Escape") closeViewer(); });
 addEventListener("hashchange", fromHash);
 
+const AR_ATTRS = IN_APP ? "" : 'ar ar-modes="webxr scene-viewer quick-look" ar-scale="auto" ar-placement="floor"';
 function openDish(id, fromLink) {
   const d = DISHES.find(x => x.id === id); if (!d) return;
   $("#vtitle").textContent = d.name;
   stage.innerHTML = `
     <model-viewer src="${d.model}" alt="${d.name}"
-      ar ar-modes="webxr scene-viewer quick-look" ar-scale="fixed" ar-placement="floor"
+      ${AR_ATTRS}
       camera-controls touch-action="pan-y" auto-rotate auto-rotate-delay="1500" rotation-per-second="18deg"
-     camera-orbit="25deg 62deg auto" min-camera-orbit="auto 0deg auto" max-camera-orbit="auto 180deg auto"
+      camera-orbit="25deg 62deg auto" min-camera-orbit="auto 0deg auto" max-camera-orbit="auto 180deg auto"
+      min-field-of-view="10deg" interaction-prompt="auto"
       shadow-intensity="1.1" shadow-softness="0.9" exposure="1.05" environment-image="neutral">
-      <button slot="ar-button" class="ar-btn">Voir sur ma table (AR)</button>
-      <div class="hint">Faites tourner avec le doigt · pincez pour zoomer</div>
+      ${IN_APP ? "" : '<button slot="ar-button" class="ar-btn">Voir sur ma table (AR)</button>'}
+      <div class="hint">${IN_APP ? "Pour voir le plat sur votre table (AR), ouvrez ce lien dans Safari ou Chrome." : "Faites tourner avec le doigt · pincez pour zoomer"}</div>
       <div class="bar-load" slot="progress-bar"><div></div></div>
     </model-viewer>`;
   const mv = stage.querySelector("model-viewer");
   mv.addEventListener("progress", e => { const w = e.detail.totalProgress*100; const bar = mv.querySelector(".bar-load div"); if (bar) bar.style.width = w + "%"; });
+  mv.addEventListener("error", () => { if (!stage.querySelector(".err")) stage.insertAdjacentHTML("beforeend", '<div class="err">Le modèle 3D n’a pas pu se charger. Vérifiez votre connexion puis réessayez.</div>'); });
   viewer.classList.add("open");
   if (!fromLink) history.replaceState(null, "", "#" + id);
 }
