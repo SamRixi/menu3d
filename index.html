@@ -44,6 +44,9 @@
   .ar-r{pointer-events:auto;width:58px;height:58px;border-radius:50%;border:0;background:#fff;color:#1a1209;font-size:1.7rem;box-shadow:0 4px 18px #0007}
   @keyframes arfade{to{opacity:0;visibility:hidden}}
   @keyframes arsway{0%,100%{transform:translateX(-10px) rotate(-8deg)}50%{transform:translateX(10px) rotate(8deg)}}
+  html,body{overscroll-behavior:none}
+  body.noscroll{overflow:hidden}
+  #viewer{overscroll-behavior:contain;touch-action:none}
 </style>
 </head>
 <body>
@@ -154,7 +157,7 @@ function openDish(id, fromLink) {
   stage.innerHTML = `
     <model-viewer src="${d.model}" alt="${d.name}"
       ${AR_ATTRS}
-      camera-controls touch-action="pan-y" auto-rotate auto-rotate-delay="1500" rotation-per-second="18deg"
+      camera-controls touch-action="none" auto-rotate auto-rotate-delay="1500" rotation-per-second="18deg"
       camera-orbit="25deg 62deg auto" min-camera-orbit="auto 0deg auto" max-camera-orbit="auto 180deg auto"
       min-field-of-view="10deg" interaction-prompt="auto"
       shadow-intensity="1.1" shadow-softness="0.9" exposure="1.05" environment-image="neutral">
@@ -165,9 +168,10 @@ function openDish(id, fromLink) {
   mv.addEventListener("progress", e => { const w = e.detail.totalProgress*100; const bar = mv.querySelector(".bar-load div"); if (bar) bar.style.width = w + "%"; });
   mv.addEventListener("error", () => { if (!stage.querySelector(".err")) stage.insertAdjacentHTML("beforeend", '<div class="err">Le modèle 3D n’a pas pu se charger. Vérifiez votre connexion puis réessayez.</div>'); });
   viewer.classList.add("open");
+  document.body.classList.add("noscroll");
   if (!fromLink) history.replaceState(null, "", "#" + id);
 }
-function closeViewer() { viewer.classList.remove("open"); stage.innerHTML = ""; history.replaceState(null, "", location.pathname + location.search); }
+function closeViewer() { viewer.classList.remove("open"); document.body.classList.remove("noscroll"); stage.innerHTML = ""; history.replaceState(null, "", location.pathname + location.search); }
 function fromHash() { const id = decodeURIComponent(location.hash.slice(1)); if (id) openDish(id, true); else if (viewer.classList.contains("open")) closeViewer(); }
 fromHash();
 </script>
