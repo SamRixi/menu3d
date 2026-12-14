@@ -171,6 +171,7 @@ function openDish(id, fromLink) {
   document.body.classList.add("noscroll");
   if (!fromLink) history.replaceState(null, "", "#" + id);
 }
+function closeViewer() { viewer.classList.remove("open"); document.body.classList.remove("noscroll"); stage.innerHTML = ""; history.replaceState(null, "", location.pathname + location.search); }
 function fromHash() { const id = decodeURIComponent(location.hash.slice(1)); if (id) openDish(id, true); else if (viewer.classList.contains("open")) closeViewer(); }
 fromHash();
 </script>
